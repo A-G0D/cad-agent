@@ -81,8 +81,8 @@ text{font:600 11.5px var(--mono);paint-order:stroke;stroke:var(--paper);stroke-w
 <div class="app">
 <header>
   <div>
-    <h1>cad-agent · hole-position drawing check</h1>
-    <p>Saved examples from <code>examples/</code> (hand-written replies, no model call)</p>
+    <h1>CAD Agent</h1>
+    <p>Hole positions from two saved examples</p>
   </div>
   <div class="tabs" role="group" aria-label="Saved example">
     <button id="tab-bad" data-case="bad">plate_wrong_position.md<small>holes 8 mm from long edges</small></button>
@@ -136,7 +136,7 @@ text{font:600 11.5px var(--mono);paint-order:stroke;stroke:var(--paper);stroke-w
       <button class="primary" id="repair"></button>
       <button id="reset">Reset</button>
     </div>
-    <p class="note"><b>No CadQuery kernel ran here.</b> Geometry and errors are derived from the source parameters above. The repair edits one number in this page; it is not an agent retry. For a kernel check: <code>python agent.py --out out/plate --check examples/<span id="cmd"></span></code></p>
+    <p class="note">Browser preview only. No CAD kernel.</p>
   </aside>
 </main>
 </div>
@@ -320,7 +320,6 @@ function panel() {
   const rectY = +(2 * hy).toFixed(2);
   $("code").innerHTML = `import cadquery as cq\nresult = (cq.Workplane("XY").box(60, 30, 5)\n  .faces("&gt;Z").workplane()\n  .rect(50, <mark class="${off ? "bad" : ""}">${rectY}</mark>, forConstruction=True)\n  .vertices().hole(4))`;
   $("srcName").textContent = repaired ? "edited preview" : file;
-  $("cmd").textContent = file;
   $("repair").textContent = busy ? "Moving holes…" : state.id === "good" ? "Show the wrong-position case" : repaired ? "Replay repair" : "▶ Animate repair: rect Y 14 → 20";
   $("repair").disabled = busy;
   for (const id of ["bad", "good"]) $("tab-" + id).setAttribute("aria-pressed", String(state.id === id));

@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cad-agent: plate position check, saved examples</title>
+<style>
+:root{--paper:#f6f3ea;--card:#fffdf8;--ink:#17223b;--muted:#636b7d;--line:#d9d3c2;--cobalt:#2552d9;--red:#d9262c;--green:#14764a;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--paper);color:var(--ink);font:13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+.app{display:grid;grid-template-rows:58px minmax(0,1fr);height:100vh;min-height:640px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 16px;border-bottom:1.5px solid var(--ink);background:var(--card)}
+h1{font-size:16px;letter-spacing:-.01em}
+header p{font-size:11.5px;color:var(--muted)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:5px 11px;cursor:pointer}
+button:hover{border-color:var(--cobalt)}
+button:focus-visible,input:focus-visible,svg:focus-visible{outline:2px solid var(--cobalt);outline-offset:2px}
+button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
+.tabs button{font-family:var(--mono);font-size:12px;text-align:left;line-height:1.25;padding:5px 12px}
+.tabs small{display:block;font:10.5px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;opacity:.75}
+main{display:grid;grid-template-columns:minmax(0,1fr) 366px;min-height:0}
+.stage{display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:0;position:relative;
+  background-color:var(--paper);
+  background-image:linear-gradient(#2552d912 1px,transparent 1px),linear-gradient(90deg,#2552d912 1px,transparent 1px);
+  background-size:24px 24px}
+.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;padding:9px 14px}
+.group{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.group label{display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer;margin-right:7px}
+input[type=checkbox]{accent-color:var(--cobalt)}
+.sw{width:18px;height:0;border-top:2px dashed var(--ink)}
+.sw.red{border-top:3px solid var(--red)}
+svg{display:block;width:100%;height:100%;min-height:0;touch-action:none;cursor:grab;user-select:none}
+svg:active{cursor:grabbing}
+.wrap{min-height:0;position:relative}
+.wrap svg{position:absolute;inset:0}
+.sliders{display:flex;gap:16px;align-items:center;flex:1 1 300px}
+.sliders label{display:flex;align-items:center;gap:7px;flex:1;font:11px var(--mono);color:var(--muted)}
+.sliders input{flex:1;min-width:60px;accent-color:var(--cobalt)}
+.sliders output{width:34px;text-align:right;color:var(--ink)}
+.titleblock{display:grid;grid-template-columns:auto auto auto;border:1.5px solid var(--ink);background:var(--card);font:10px var(--mono)}
+.titleblock div{padding:3px 8px;border-right:1px solid var(--line)}
+.titleblock div:last-child{border:0}
+.titleblock b{display:block;font-size:11px}
+aside{border-left:1.5px solid var(--ink);background:var(--card);overflow:auto;padding:10px 14px;display:flex;flex-direction:column;gap:9px;min-height:0}
+aside>*{flex-shrink:0}
+h2{font-size:10.5px;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);margin-bottom:4px;display:flex;justify-content:space-between;gap:8px}
+h2 span{text-transform:none;letter-spacing:0;font-weight:400}
+.verdict{border:1.5px solid;border-radius:8px;padding:8px 11px}
+.verdict b{font-size:15px;display:block}
+.verdict.bad{color:var(--red);background:#d9262c0d}
+.verdict.good{color:var(--green);background:#14764a0d}
+.verdict span{color:var(--ink);font-size:12px}
+table{width:100%;border-collapse:collapse;font:11.5px var(--mono);font-variant-numeric:tabular-nums}
+th{font-weight:500;color:var(--muted);text-align:left;font-size:10.5px}
+td,th{padding:1.5px 4px 1.5px 0;border-bottom:1px solid var(--line)}
+td:last-child,th:last-child{text-align:right;padding-right:0}
+.pass{color:var(--green);font-weight:700}
+.fail{color:var(--red);font-weight:700}
+.na{color:var(--muted)}
+pre{font:11px/1.45 var(--mono);background:#111b33;color:#dfe6fb;border-radius:8px;padding:8px 10px;white-space:pre-wrap;overflow-wrap:anywhere}
+pre mark{background:#2552d9;color:#fff;border-radius:3px;padding:0 2px}
+pre mark.bad{background:var(--red)}
+.actions{display:flex;gap:6px}
+.actions .primary{flex:1;background:var(--cobalt);border-color:var(--cobalt);color:#fff;font-weight:600;padding:8px}
+.note{font-size:11px;color:var(--muted);border-top:1px solid var(--line);padding-top:8px}
+.note b{color:var(--ink)}
+text{font:600 11.5px var(--mono);paint-order:stroke;stroke:var(--paper);stroke-width:4px;stroke-linejoin:round}
+@media(max-width:860px){
+  .app{display:block;height:auto}
+  header{flex-wrap:wrap;padding:10px 12px}
+  main{display:block}
+  .stage{height:min(560px,95vw + 130px);min-height:430px}
+  aside{border-left:0;border-top:1.5px solid var(--ink);overflow:visible}
+  .titleblock{display:none}
+}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+  <div>
+    <h1>cad-agent · hole-position drawing check</h1>
+    <p>Saved examples from <code>examples/</code> (hand-written replies, no model call)</p>
+  </div>
+  <div class="tabs" role="group" aria-label="Saved example">
+    <button id="tab-bad" data-case="bad">plate_wrong_position.md<small>holes 8 mm from long edges</small></button>
+    <button id="tab-good" data-case="good">plate.md<small>holes 5 mm from long edges</small></button>
+  </div>
+</header>
+<main>
+  <section class="stage" aria-label="Drawing viewer">
+    <div class="bar">
+      <div class="group">
+        <label><input type="checkbox" id="showExp" checked><span class="sw"></span>Expected (spec)</label>
+        <label><input type="checkbox" id="showErr" checked><span class="sw red"></span>Error</label>
+        <label><input type="checkbox" id="showDim" checked>Dimensions</label>
+      </div>
+      <div class="group" role="group" aria-label="View preset">
+        <button data-view="iso">Isometric</button>
+        <button data-view="top">Top</button>
+        <button data-view="front">Front tilt</button>
+      </div>
+    </div>
+    <div class="wrap">
+      <svg id="view" tabindex="0" role="img" aria-label="Plate drawing. Drag or use arrow keys to rotate."></svg>
+    </div>
+    <div class="bar">
+      <div class="sliders">
+        <label>Rotate<input type="range" id="az" min="-180" max="180" step="1"><output id="azOut"></output></label>
+        <label>Tilt<input type="range" id="el" min="12" max="90" step="1"><output id="elOut"></output></label>
+      </div>
+      <div class="titleblock">
+        <div>PART<b>PLATE 60×30×5</b></div>
+        <div>HOLES<b>4× Ø4 THRU</b></div>
+        <div>UNITS<b>mm</b></div>
+      </div>
+    </div>
+  </section>
+  <aside>
+    <div id="verdict" class="verdict" aria-live="polite"></div>
+    <div>
+      <h2>Spec comparison <span>computed in JavaScript</span></h2>
+      <table id="checks"></table>
+    </div>
+    <div>
+      <h2>Hole centres <span>Z axis, from bbox centre</span></h2>
+      <table id="holes"></table>
+    </div>
+    <div>
+      <h2>CadQuery source <span id="srcName"></span></h2>
+      <pre id="code"></pre>
+    </div>
+    <div class="actions">
+      <button class="primary" id="repair"></button>
+      <button id="reset">Reset</button>
+    </div>
+    <p class="note"><b>No CadQuery kernel ran here.</b> Geometry and errors are derived from the source parameters above. The repair edits one number in this page; it is not an agent retry. For a kernel check: <code>python agent.py --out out/plate --check examples/<span id="cmd"></span></code></p>
+  </aside>
+</main>
+</div>
+<script>
+"use strict";
+const W = 60, D = 30, H = 5, R = 2, HX = 25, SPEC_HY = 10, WRONG_HY = 7;
+const POS_TOL = Math.min(0.1, 0.002 * W);           // same rule as verify.py
+const SPEC_VOL = W * D * H - 4 * Math.PI * R * R * H;
+const ISO = {az: -45, el: 35.264};
+const VIEWS = {iso: ISO, top: {az: 0, el: 90}, front: {az: -18, el: 24}};
+const $ = id => document.getElementById(id);
+const svg = $("view");
+const state = {id: "bad", hy: WRONG_HY, az: ISO.az, el: ISO.el};
+let repairFrame = 0, viewFrame = 0;
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+
+/* ---------- projection: orthographic camera, azimuth about Z then elevation ---------- */
+let cam;
+function setCamera(w, h) {
+  const a = state.az * Math.PI / 180, e = state.el * Math.PI / 180;
+  cam = {ca: Math.cos(a), sa: Math.sin(a), se: Math.sin(e), ce: Math.cos(e), s: 1, ox: 0, oy: 0};
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  for (const x of [-37, 37]) for (const y of [-22, 22]) for (const z of [-H / 2, H / 2]) {
+    const [px, py] = P(x, y, z);
+    x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
+  }
+  cam.s = Math.min((w - 24) / (x1 - x0), (h - 24) / (y1 - y0), 11);
+  cam.ox = w / 2 - cam.s * (x0 + x1) / 2;
+  cam.oy = h / 2 - cam.s * (y0 + y1) / 2;
+}
+function P(x, y, z) {
+  const xr = x * cam.ca - y * cam.sa, yr = x * cam.sa + y * cam.ca;
+  return [cam.ox + cam.s * xr, cam.oy - cam.s * (yr * cam.se + z * cam.ce)];
+}
+const f = n => n.toFixed(2);
+const poly = pts => "M" + pts.map(p => f(p[0]) + " " + f(p[1])).join("L") + "Z";
+const ring = (x, y, z, r = R) => poly(Array.from({length: 56}, (_, i) => {
+  const t = i / 56 * 2 * Math.PI;
+  return P(x + r * Math.cos(t), y + r * Math.sin(t), z);
+}));
+const path = (d, attr) => `<path d="${d}" ${attr}/>`;
+const line = (a, b, attr) => `<line x1="${f(a[0])}" y1="${f(a[1])}" x2="${f(b[0])}" y2="${f(b[1])}" ${attr}/>`;
+const label = (p, t, color = "var(--ink)", anchor = "middle") =>
+  `<text x="${f(p[0])}" y="${f(p[1] + 4)}" fill="${color}" text-anchor="${anchor}">${t}</text>`;
+
+function arrowHead(tip, from, color, size = 7) {
+  const dx = tip[0] - from[0], dy = tip[1] - from[1], n = Math.hypot(dx, dy);
+  if (n < 1) return "";
+  const ux = dx / n, uy = dy / n, bx = tip[0] - ux * size, by = tip[1] - uy * size;
+  return path(poly([tip, [bx - uy * size * .42, by + ux * size * .42], [bx + uy * size * .42, by - ux * size * .42]]), `fill="${color}"`);
+}
+/* dimension between two 3D points, with extension lines from the measured features */
+function dim(from1, from2, a, b, text, color = "var(--ink)", shift = [0, 0]) {
+  const p = P(...a), q = P(...b), thin = `stroke="${color}" stroke-width="1"`;
+  const mid = [(p[0] + q[0]) / 2 + shift[0], (p[1] + q[1]) / 2 + shift[1]];
+  return line(P(...from1), p, thin + ' opacity=".5"') + line(P(...from2), q, thin + ' opacity=".5"') +
+    line(p, q, thin) + arrowHead(p, q, color) + arrowHead(q, p, color) + label(mid, text, color);
+}
+
+/* ---------- drawing ---------- */
+function holeCentres(hy) { return [[-HX, -hy], [HX, -hy], [-HX, hy], [HX, hy]]; }
+
+function draw() {
+  const w = svg.clientWidth, h = svg.clientHeight;
+  if (!w || !h) return;
+  setCamera(w, h);
+  svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+  const top = H / 2, bot = -H / 2, x = W / 2, y = D / 2;
+  const actual = holeCentres(state.hy), wanted = holeCentres(SPEC_HY);
+  const off = Math.abs(state.hy - SPEC_HY) > POS_TOL;
+  let out = "", defs = "";
+
+  /* soft footprint shadow */
+  out += path(poly([P(-x, -y, bot - 3), P(x, -y, bot - 3), P(x, y, bot - 3), P(-x, y, bot - 3)]), 'fill="#17223b" opacity=".07"');
+
+  /* visible side faces: outward normal turned toward the camera */
+  const sides = [
+    {n: [0, -1], c: [[-x, -y], [x, -y]]}, {n: [1, 0], c: [[x, -y], [x, y]]},
+    {n: [0, 1], c: [[x, y], [-x, y]]}, {n: [-1, 0], c: [[-x, y], [-x, -y]]}
+  ];
+  for (const s of sides) {
+    const nx = s.n[0] * cam.ca - s.n[1] * cam.sa, ny = s.n[0] * cam.sa + s.n[1] * cam.ca;
+    if (ny * cam.ce >= -1e-6) continue;
+    const light = Math.round(31 + 12 * Math.max(0, -nx * .75 - ny * .25));
+    const [a, b] = s.c;
+    out += path(poly([P(...a, top), P(...b, top), P(...b, bot), P(...a, bot)]),
+      `fill="hsl(224 70% ${light}%)" stroke="#0e1f5c" stroke-width="1.4" stroke-linejoin="round"`);
+  }
+
+  /* bore walls, and paper where one can see straight through */
+  actual.forEach(([hx, hy], i) => {
+    defs += `<clipPath id="bore${i}"><path d="${ring(hx, hy, top)}"/></clipPath>`;
+    out += `<g clip-path="url(#bore${i})">` + path(ring(hx, hy, top), 'fill="#132a7a"') +
+      path(ring(hx, hy, bot), 'fill="var(--paper)" stroke="#5f82ea" stroke-width="1.5"') + "</g>";
+  });
+
+  /* top face with four through holes */
+  const face = poly([P(-x, -y, top), P(x, -y, top), P(x, y, top), P(-x, y, top)]);
+  out += path(face + actual.map(c => ring(...c, top)).join(""),
+    'fill="#3562e3" fill-rule="evenodd" stroke="#0e1f5c" stroke-width="1.4" stroke-linejoin="round"');
+  actual.forEach(c => {
+    const d = ring(...c, top);
+    if (off && $("showErr").checked)
+      out += path(d, 'fill="none" stroke="#fff" stroke-width="6"') + path(d, 'fill="none" stroke="var(--red)" stroke-width="3"');
+    else out += path(d, 'fill="none" stroke="#0e1f5c" stroke-width="1.4"');
+  });
+  /* centre lines */
+  out += line(P(-x - 3, 0, top), P(x + 3, 0, top), 'stroke="#fff" opacity=".4" stroke-dasharray="14 4 3 4"');
+  out += line(P(0, -y - 3, top), P(0, y + 3, top), 'stroke="#fff" opacity=".4" stroke-dasharray="14 4 3 4"');
+
+  if ($("showExp").checked) wanted.forEach(([hx, hy]) => {
+    const d = ring(hx, hy, top);
+    out += path(d, 'fill="none" stroke="#17223b" stroke-width="3.6" opacity=".55"') +
+      path(d, 'fill="none" stroke="#fff" stroke-width="1.8" stroke-dasharray="5 3"') +
+      line(P(hx - 3.4, hy, top), P(hx + 3.4, hy, top), 'stroke="#fff" stroke-width="1"') +
+      line(P(hx, hy - 3.4, top), P(hx, hy + 3.4, top), 'stroke="#fff" stroke-width="1"');
+  });
+
+  /* dimensions follow whichever edges face the viewer */
+  const sx = cam.sa < -1e-6 ? 1 : -1, fy = cam.ca > -1e-6 ? -1 : 1;
+  const edge = y - state.hy, edgeColor = off ? "var(--red)" : "var(--ink)";
+  if ($("showDim").checked) {
+    out += dim([-x, fy * y, bot], [x, fy * y, bot], [-x, fy * (y + 6), bot], [x, fy * (y + 6), bot], "60");
+    out += dim([sx * x, -y, bot], [sx * x, y, bot], [sx * (x + 6), -y, bot], [sx * (x + 6), y, bot], "30");
+    if (state.el < 78)
+      out += dim([-sx * x, fy * y, bot], [-sx * x, fy * y, top], [-sx * (x + 5), fy * y, bot], [-sx * (x + 5), fy * y, top], "5", "var(--ink)", [0, 0]);
+    out += dim([-HX, -fy * state.hy, top], [HX, -fy * state.hy, top], [-HX, -fy * 2.5, top], [HX, -fy * 2.5, top], "50");
+    out += dim([sx * HX, -state.hy, top], [sx * HX, state.hy, top], [sx * 17, -state.hy, top], [sx * 17, state.hy, top],
+      "pitch " + f(2 * state.hy), edgeColor);
+    out += dim([-sx * HX, fy * state.hy, top], [-sx * HX, fy * y, top], [-sx * 18, fy * state.hy, top], [-sx * 18, fy * y, top],
+      "edge " + f(edge), edgeColor);
+  }
+
+  if (off && $("showErr").checked) actual.forEach(([hx, hy], i) => {
+    const a = P(...wanted[i], top), b = P(hx, hy, top), dy = hy - wanted[i][1];
+    out += line(a, b, 'stroke="#fff" stroke-width="6" stroke-linecap="round"') + line(a, b, 'stroke="var(--red)" stroke-width="3"') +
+      arrowHead(b, a, "var(--red)", 10);
+    out += label(P(hx + Math.sign(hx) * 6, (hy + wanted[i][1]) / 2, top), (dy > 0 ? "+" : "−") + f(Math.abs(dy)), "var(--red)");
+  });
+
+  /* axis triad */
+  const o = [34, h - 30], s = cam.s;
+  for (const [name, v] of [["X", [1, 0, 0]], ["Y", [0, 1, 0]], ["Z", [0, 0, 1]]]) {
+    const p = P(...v), z = P(0, 0, 0), t = [o[0] + (p[0] - z[0]) / s * 22, o[1] + (p[1] - z[1]) / s * 22];
+    if (Math.hypot(t[0] - o[0], t[1] - o[1]) < 5) continue;
+    out += line(o, t, 'stroke="var(--ink)" stroke-width="1.5"') + arrowHead(t, o, "var(--ink)", 6) +
+      label([o[0] + (t[0] - o[0]) * 1.4, o[1] + (t[1] - o[1]) * 1.4], name);
+  }
+  svg.innerHTML = `<defs>${defs}</defs>` + out;
+  $("az").value = Math.round(state.az); $("el").value = Math.round(state.el);
+  $("azOut").textContent = Math.round(state.az) + "°"; $("elOut").textContent = Math.round(state.el) + "°";
+}
+
+/* ---------- panel ---------- */
+function panel() {
+  const hy = state.hy, err = Math.abs(hy - SPEC_HY), off = err > POS_TOL;
+  const vol = W * D * H - 4 * Math.PI * R * R * H;
+  const repaired = state.id === "bad" && hy === SPEC_HY;
+  const busy = repairFrame !== 0;
+  const file = state.id === "bad" ? "plate_wrong_position.md" : "plate.md";
+  const v = $("verdict");
+  v.className = "verdict " + (off ? "bad" : "good");
+  v.innerHTML = off
+    ? `<b>✕ Hole positions differ</b><span>4 of 4 centres off by ${f(err)} mm in Y. Size, count and volume still agree.</span>`
+    : `<b>✓ Positions match spec</b><span>${repaired ? "Repair preview of the wrong example, in this page only." : "4 of 4 centres match the listed hole_at."}</span>`;
+  const row = (name, spec, got, st) => `<tr><td>${name}</td><td>${spec}</td><td>${got}</td><td class="${st[1]}">${st[0]}</td></tr>`;
+  const ok = ["PASS", "pass"];
+  $("checks").innerHTML = "<tr><th>check</th><th>spec</th><th>derived</th><th></th></tr>" +
+    row("bbox", "60×30×5", "60×30×5", ok) +
+    row("holes", "4× Ø4", "4× Ø4", ok) +
+    row("volume", f(SPEC_VOL), f(vol), Math.abs(vol / SPEC_VOL - 1) <= 0.005 ? ok : ["FAIL", "fail"]) +
+    row("hole_at", "Y ±10", "Y ±" + f(hy), off ? ["FAIL", "fail"] : ok) +
+    row("solids", "1", '<span class="na">needs kernel</span>', ["—", "na"]);
+  const pt = (a, b) => `${a > 0 ? "+" : "−"}${Math.abs(a)}, ${b > 0 ? "+" : "−"}${f(Math.abs(b))}`;
+  const wanted = holeCentres(SPEC_HY);
+  $("holes").innerHTML = "<tr><th>#</th><th>expected x, y</th><th>actual x, y</th><th>ΔY</th></tr>" +
+    holeCentres(hy).map((c, i) => {
+      const d = c[1] - wanted[i][1];
+      return `<tr><td>H${i + 1}</td><td>${pt(...wanted[i])}</td><td>${pt(...c)}</td><td class="${off ? "fail" : "pass"}">${d > 0 ? "+" : d < 0 ? "−" : ""}${f(Math.abs(d))}</td></tr>`;
+    }).join("");
+  const rectY = +(2 * hy).toFixed(2);
+  $("code").innerHTML = `import cadquery as cq\nresult = (cq.Workplane("XY").box(60, 30, 5)\n  .faces("&gt;Z").workplane()\n  .rect(50, <mark class="${off ? "bad" : ""}">${rectY}</mark>, forConstruction=True)\n  .vertices().hole(4))`;
+  $("srcName").textContent = repaired ? "edited preview" : file;
+  $("cmd").textContent = file;
+  $("repair").textContent = busy ? "Moving holes…" : state.id === "good" ? "Show the wrong-position case" : repaired ? "Replay repair" : "▶ Animate repair: rect Y 14 → 20";
+  $("repair").disabled = busy;
+  for (const id of ["bad", "good"]) $("tab-" + id).setAttribute("aria-pressed", String(state.id === id));
+}
+function render() { draw(); panel(); }
+
+/* ---------- interaction ---------- */
+function stopRepair() { cancelAnimationFrame(repairFrame); repairFrame = 0; }
+function stopView() { cancelAnimationFrame(viewFrame); viewFrame = 0; }
+function selectCase(id) { stopRepair(); state.id = id; state.hy = id === "bad" ? WRONG_HY : SPEC_HY; render(); }
+const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+function animateRepair() {
+  stopRepair();
+  if (still.matches) { state.hy = SPEC_HY; render(); return; }
+  state.hy = WRONG_HY;
+  let start = null;
+  const step = now => {
+    if (start === null) start = now;
+    const t = Math.min(1, (now - start) / 1800);
+    state.hy = t === 1 ? SPEC_HY : WRONG_HY + (SPEC_HY - WRONG_HY) * ease(t);
+    repairFrame = t < 1 ? requestAnimationFrame(step) : 0;
+    render();
+  };
+  repairFrame = requestAnimationFrame(step);
+  render();
+}
+function goView(name) {
+  stopView();
+  const to = VIEWS[name], from = {az: state.az, el: state.el};
+  const turn = ((to.az - from.az + 540) % 360) - 180;
+  if (still.matches) { state.az = to.az; state.el = to.el; draw(); return; }
+  let start = null;
+  const step = now => {
+    if (start === null) start = now;
+    const t = Math.min(1, (now - start) / 550), k = ease(t);
+    state.az = t === 1 ? to.az : wrapAngle(from.az + turn * k);
+    state.el = from.el + (to.el - from.el) * k;
+    draw();
+    viewFrame = t < 1 ? requestAnimationFrame(step) : 0;
+  };
+  viewFrame = requestAnimationFrame(step);
+}
+const wrapAngle = a => ((a + 540) % 360) - 180;
+function rotate(daz, del) {
+  stopView();
+  state.az = wrapAngle(state.az + daz);
+  state.el = Math.max(12, Math.min(90, state.el + del));
+  draw();
+}
+let drag = null;
+svg.addEventListener("pointerdown", e => { drag = [e.clientX, e.clientY]; svg.setPointerCapture(e.pointerId); });
+svg.addEventListener("pointermove", e => {
+  if (!drag) return;
+  rotate((e.clientX - drag[0]) * .45, (e.clientY - drag[1]) * .3);
+  drag = [e.clientX, e.clientY];
+});
+for (const ev of ["pointerup", "pointercancel"]) svg.addEventListener(ev, () => drag = null);
+svg.addEventListener("keydown", e => {
+  const k = {ArrowLeft: [-5, 0], ArrowRight: [5, 0], ArrowUp: [0, 5], ArrowDown: [0, -5]}[e.key];
+  if (k) { e.preventDefault(); rotate(...k); }
+});
+$("az").addEventListener("input", e => { stopView(); state.az = +e.target.value; draw(); });
+$("el").addEventListener("input", e => { stopView(); state.el = +e.target.value; draw(); });
+document.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click", () => goView(b.dataset.view)));
+document.querySelectorAll("[data-case]").forEach(b => b.addEventListener("click", () => selectCase(b.dataset.case)));
+for (const id of ["showExp", "showErr", "showDim"]) $(id).addEventListener("change", draw);
+$("repair").addEventListener("click", () => state.id === "good" ? selectCase("bad") : animateRepair());
+$("reset").addEventListener("click", () => { selectCase(state.id); goView("iso"); });
+new ResizeObserver(draw).observe(svg);
+render();
+</script>
+</body>
+</html>

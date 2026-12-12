@@ -1,10 +1,16 @@
-"""Improvements on by default; opt out with CAD_NO_FIX1/2/3 (see agent.py). Pure functions so they can be unit-tested without an API."""
+"""Improvements on by default; opt out with CAD_NO_FIX1/2/3/4 (see agent.py). Pure functions so they can be unit-tested without an API."""
 import re
 
 POLYGON_RULE = ("\nBenchmark convention: for a regular polygon (hexagon, octagon, triangle...) whose prompt gives one size number "
     "(side length / length), pass that number unchanged as the second argument of polygon(n, size); do not convert side to circumradius.")
 
 UNIT_RULE = "\nUnits: use the numbers in the prompt as given (units, meters or mm alike); do not multiply or divide them by 1000."
+
+SPEC_RULE = ("\nThe spec is compared with the measured solid, so derive it from the request, not from your code, and keep full precision (0.738636, not 0.74). "
+    "\"volume\" may be a quoted arithmetic string with + - * / ** ( ) pi sqrt(), e.g. \"40*20*10 - 2*pi*2.5**2*10\"; prefer that to mental arithmetic. "
+    "In holes, count only bores closed all the way round (not half-round cuts, slot ends or fillets); a hole that crosses a gap counts once per wall. Give bbox in the same X,Y,Z order as the code builds. "
+    "When the request fixes hole positions and there are at most 12 holes, add \"hole_at\":{\"<diameter_mm>\":[[\"Z\",x,y],...]}: the hole's axis letter, then its position on the other two axes in X,Y,Z order, "
+    "measured from the center of the overall bounding box. Omit hole_at if unsure.")
 
 _HINTS = [  # (substring of the error, advice); first match wins
     ("BRep_API: command not done", "A fillet/chamfer/shell/boolean failed in OCCT. Use a smaller radius (under half the thinnest wall), fillet before cutting holes, select fewer edges, or drop that feature."),

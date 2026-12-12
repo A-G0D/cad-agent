@@ -1,7 +1,7 @@
 # Text -> verified CadQuery part. LLM writes {spec, code}; kernel executes; deterministic gate checks code vs spec; failures feed back.
 # Races N candidates in parallel (no added latency); first that passes the gate wins.
 import json, re, subprocess, time, http.client, ssl, threading, queue, sys, os
-import fixes
+import fixes, verify
 HERE = os.path.dirname(os.path.abspath(__file__))
 PY = os.environ.get("CAD_PY", sys.executable)  # interpreter that has cadquery
 def _env(k, d=None):  # environment first, then an optional dotenv file named by CAD_ENV
@@ -26,6 +26,7 @@ Rules: millimetres, Z up. bbox = overall size in mm. holes = counts of cylindric
 CadQuery 2.x pitfalls: box() is centered; circle().extrude(h) starts at z=0; use .faces(">Z").workplane() before hole()/cboreHole(); rect(forConstruction=True).vertices() for corner patterns; fillet/chamfer need edge selectors like "|Z"; shell via .faces(">Z").shell(-t); cut with .cut(); build one valid single solid; no prints or file IO."""
 _LOCAL = None
 if not os.environ.get("CAD_NO_FIX2"): SYS += fixes.POLYGON_RULE + fixes.UNIT_RULE
+if not os.environ.get("CAD_NO_FIX4"): SYS += fixes.SPEC_RULE
 def llm_local(msgs, temp=0.0):
     global _LOCAL
     from mlx_lm import load, generate
@@ -45,6 +46,7 @@ def llm_cli(msgs, model):
 def llm(msgs, temp=0.0):
     if os.environ.get("CAD_LOCAL"): return llm_local(msgs, temp)
     if os.environ.get("CAD_CLI"): return llm_cli(msgs, os.environ["CAD_CLI"])
+    if not KEY: raise RuntimeError("DEEPSEEK_API_KEY is not set")
     c = http.client.HTTPSConnection(host, timeout=40, context=ssl.create_default_context())
     c.request("POST", f"/{path}/v1/messages", json.dumps({"model": MODEL, "max_tokens": 12000 if os.environ.get("CAD_THINK") else 1200, "system": SYS, "temperature": temp,
         "thinking": {"type": "enabled", "budget_tokens": 3000} if os.environ.get("CAD_THINK") else {"type": "disabled"}, "messages": msgs}),
@@ -55,62 +57,120 @@ def llm(msgs, temp=0.0):
 def parse(t):
     j = re.search(r"```json\n(.*?)```", t, re.S); p = re.search(r"```python\n(.*?)```", t, re.S)
     if not p: raise ValueError("no python block")
-    return (json.loads(j.group(1)) if j else {}), p.group(1)
+    try: spec = json.loads(j.group(1)) if j else {}
+    except ValueError as e: raise ValueError(f"the json block is not valid JSON ({e}); quote arithmetic strings") from None
+    return spec, p.group(1)
 class Worker:
-    def __init__(s):
+    def __init__(s): s.lock = threading.Lock(); s._start()
+    def _start(s):
         s.p = subprocess.Popen([PY, f"{HERE}/kernel.py"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
-        s.p.stdout.readline(); s.lock = threading.Lock()
+        s.ready = s.p.stdout.readline().strip() == "ready"
     def run(s, code, out=None, timeout=30):
         with s.lock:
-            s.p.stdin.write(json.dumps({"code": code, "out": out}) + "\n"); s.p.stdin.flush()
-            q = queue.Queue(); threading.Thread(target=lambda: q.put(s.p.stdout.readline()), daemon=True).start()
-            try: return json.loads(q.get(timeout=timeout))
-            except Exception: s.p.kill(); s.__init__(); return {"ok": False, "error": "kernel timeout/crash"}
+            if not s.ready: return {"ok": False, "error": f"kernel did not start: check that {PY} has cadquery (set CAD_PY)"}
+            p = s.p; q = queue.Queue()
+            try:
+                p.stdin.write(json.dumps({"code": code, "out": out}) + "\n"); p.stdin.flush()
+                threading.Thread(target=lambda: q.put(p.stdout.readline()), daemon=True).start()
+                return json.loads(q.get(timeout=timeout))
+            except Exception: p.kill(); s._start(); return {"ok": False, "error": "kernel timeout/crash"}
 def gate(spec, m):
-    """Deterministic check of measured geometry vs the spec. Returns list of failures (empty = pass)."""
-    if not m.get("ok"): return [m.get("error", "exec failed")]
-    f = []
-    if not m["valid"]: f.append("solid invalid")
-    if m["solids"] != 1: f.append(f"{m['solids']} solids, need exactly 1")
-    sb = spec.get("bbox")
-    if sb and any(abs(a - b) > max(0.05, 0.002 * b) for a, b in zip(sorted(m["bbox"]), sorted(sb))):
-        f.append(f"bbox measured {m['bbox']} but spec {sb}")
-    sh = {str(float(k)): v for k, v in (spec.get("holes") or {}).items()}
-    mh = {str(float(k)): v for k, v in m["holes"].items()}
-    if sh != mh: f.append(f"holes measured {mh} but spec {sh} (diameter:count)")
-    v = spec.get("volume")
-    if v and abs(m["volume"] - v) > 0.02 * v: f.append(f"volume measured {m['volume']} but spec {v}")
-    return f
-def attempt(prompt, w, temp, tries=3):
-    msgs = [{"role": "user", "content": prompt}]; usage = [0, 0]; ran = ""; nudged = False
+    """Deterministic check of measured geometry vs the spec. Returns list of failures (empty = pass). Details and warnings: verify.verify()."""
+    return verify.fails(verify.verify(spec, m))
+def attempt(prompt, w, temp, tries=3, stop=None, live=None):
+    """One candidate: model -> kernel -> checks -> feedback, up to `tries` replies. `stop` (threading.Event) ends it between replies.
+    `live` (dict) gets the best result so far under "r", so a caller that times out can still use it."""
+    msgs = [{"role": "user", "content": prompt}]; usage = [0, 0]; code = ""; fails = ["format"]; log = []; history = []; best = held = None; prev = None; n = 0
+    def say(t, text): msgs.extend([{"role": "assistant", "content": t}, {"role": "user", "content": text}])
     for i in range(tries):
-        t, u = llm(msgs, temp); usage[0] += u["input_tokens"]; usage[1] += u["output_tokens"]
+        if stop is not None and stop.is_set(): break
+        n = i + 1
+        try: t, u = llm(msgs, temp)
+        except Exception as e: fails = [f"model call failed: {type(e).__name__}: {e}"[:300]]; log.append({"try": n, "fails": fails}); continue
+        usage[0] += u["input_tokens"]; usage[1] += u["output_tokens"]
         try: spec, code = parse(t)
-        except Exception as e: msgs += [{"role": "assistant", "content": t}, {"role": "user", "content": f"Format error: {e}. Resend both blocks."}]; continue
-        m = w.run(code); fails = gate(spec, m)
-        if m.get("ok"): ran = code  # last code that executed, kept as unverified fallback
-        if not fails and not os.environ.get("CAD_NO_FIX3") and i < tries - 1 and (miss := fixes.missing_numbers(prompt, code)) and not nudged:
-            nudged = True; msgs += [{"role": "assistant", "content": t}, {"role": "user", "content": f"Check: these prompt numbers appear nowhere in your code: {miss}. If a dimension was dropped, fix the code; if the code is right, resend it unchanged."}]; continue
-        if not fails: return dict(ok=True, code=code, spec=spec, metrics=m, tries=i + 1, usage=usage)
-        hint = (" Hint: " + fixes.hint(" ".join(fails))) if not os.environ.get("CAD_NO_FIX1") and fixes.hint(" ".join(fails)) else ""
-        msgs += [{"role": "assistant", "content": t}, {"role": "user", "content": "Verification failed: " + "; ".join(fails) + hint + f". Measured: {json.dumps({k: m.get(k) for k in ('bbox','volume','holes','solids')})}. Fix the code (and spec if it was wrong) and resend both blocks."}]
-    return dict(ok=False, ran=ran, code=code if 'code' in dir() else "", tries=tries, usage=usage, fails=fails if 'fails' in dir() else ["format"])
+        except Exception as e: fails = [f"format: {e}"]; log.append({"try": n, "fails": fails}); say(t, f"Format error: {e}. Resend both blocks."); continue
+        m = w.run(code); notes = verify.drift(history, spec, m); checks = verify.verify(spec, m) + notes; fails = verify.fails(checks)
+        log.append({"try": n, "fails": fails, "warnings": [c["detail"] for c in checks if c["status"] == "warn"], "spec": spec})
+        if not fails:
+            r = dict(ok=True, code=code, spec=spec, metrics=m, tries=n, usage=usage, notes=notes, attempts=log)
+            miss = fixes.missing_numbers(prompt, code) if held is None and i < tries - 1 and not os.environ.get("CAD_NO_FIX3") else []  # one nudge, never on the last try
+            if not miss: return r
+            history.append((spec, m))  # compare the nudged answer with the held part too
+            held = r  # keep the passing part: a worse reply to the nudge must not lose it
+            if live is not None: live["r"] = {**r, "usage": list(usage), "attempts": list(log)}
+            say(t, f"Check: these prompt numbers appear nowhere in your code: {miss}. If a dimension was dropped, fix the code; if the code is right, resend it unchanged."); continue
+        if m.get("ok"):
+            history.append((spec, m))
+            if best is None or len(fails) <= len(best["fails"]): best = dict(code=code, spec=spec, fails=fails, notes=notes)  # unverified fallback: fewest failed checks, then latest
+            if live is not None and not held: live["r"] = dict(ok=False, ran=best["code"], code=best["code"], tries=n, usage=list(usage), fails=best["fails"] + ["timeout"], best=best, attempts=list(log))
+        say(t, verify.feedback(checks, m, "" if os.environ.get("CAD_NO_FIX1") else fixes.hint(" ".join(fails)), repeated=fails == prev)); prev = fails
+    if held: return {**held, "tries": n}
+    return dict(ok=False, ran=best["code"] if best else "", code=code, tries=n, usage=usage, fails=fails, best=best, attempts=log)
+def deliver(r, prompt, w, out, fallback=False):
+    """Export r's program to out.step/.stl, re-verify that exact build and the files read back, and write out.report.json. Updates r.
+    Outputs from an earlier run at the same path are removed first, so files on disk always belong to the report next to them."""
+    for e in (".step", ".stl", ".report.json"):
+        if os.path.exists(out + e): os.remove(out + e)
+    b = (r.get("best") or {}) if fallback else r; code, spec = b.get("code", ""), b.get("spec", {})
+    if code:
+        m = w.run(code, out, timeout=60); checks = verify.verify(spec, m) + b.get("notes", [])
+        if m.get("ok"): checks += verify.export_checks(m.get("export"))
+        if prompt and (miss := fixes.missing_numbers(prompt, code)): checks.append(verify.check("prompt_numbers", "warn", f"numbers in the request that appear nowhere in the program: {miss}", "May be a derived value, or a dropped dimension."))
+    else: m = {"ok": False}; checks = [verify.check("execution", "fail", "no program ran: " + "; ".join(r.get("fails", [])))]
+    if fallback:
+        r["fallback"] = bool(m.get("ok"))  # unverified: ok stays False
+        if code: r["code"] = code  # callers save or score r["code"]; keep it the program that was exported
+    elif bad := verify.fails(checks): r.update(ok=False, fails=bad, ran=code, best=dict(code=code, spec=spec, fails=bad, notes=r.get("notes", [])))
+    r["report"] = verify.build_report(prompt, spec, code, m, checks, r.get("attempts", []), fallback and bool(m.get("ok")))
+    try: os.makedirs(os.path.dirname(out) or ".", exist_ok=True); verify.write_report(r["report"], out + ".report.json"); r["report_path"] = out + ".report.json"
+    except OSError as e: r["report_error"] = str(e)
+    return r
 def design(prompt, workers, out=None):
-    """Race len(workers) candidates (temp 0 + diverse); return first verified one."""
-    t0 = time.perf_counter(); q = queue.Queue()
-    for i, w in enumerate(workers):
-        threading.Thread(target=lambda w=w, i=i: q.put(attempt(prompt, w, 0.0 if i == 0 else 0.8)), daemon=True).start()
-    last = None
+    """Race len(workers) candidates (temp 0 + diverse); return first verified one. With `out`, ok also requires the exported files to match."""
+    t0 = time.perf_counter(); q = queue.Queue(); stop = threading.Event(); limit = int(os.environ.get("CAD_TIMEOUT", 90)); got = []; live = [{} for _ in workers]
+    def race(i, w):
+        try: r = attempt(prompt, w, 0.0 if i == 0 else 0.8, stop=stop, live=live[i])
+        except Exception as e: r = dict(ok=False, ran="", code="", tries=0, usage=[0, 0], fails=[f"{type(e).__name__}: {e}"[:300]])
+        q.put(r)
+    for i, w in enumerate(workers): threading.Thread(target=race, args=(i, w), daemon=True).start()
+    r = None; late = []
     for _ in workers:
-        try: r = q.get(timeout=int(os.environ.get("CAD_TIMEOUT",90)))
-        except queue.Empty: return dict(ok=False, code="", tries=0, usage=[0, 0], fails=["timeout"], seconds=90)
-        last = r
-        if r["ok"]:
-            if out: workers[0].run(r["code"], out)
-            r["seconds"] = round(time.perf_counter() - t0, 2); return r
-    last["seconds"] = round(time.perf_counter() - t0, 2)
-    if out and last.get("ran"): last["fallback"] = workers[0].run(last["ran"], out).get("ok", False)  # unverified: ok stays False
-    return last
-if __name__ == "__main__":
-    ws = [Worker(), Worker()]; r = design(" ".join(sys.argv[1:]), ws, HERE + "/out_last")
-    print(json.dumps({k: r[k] for k in r if k != "code"}, indent=1)); print(r["code"])
+        try: c = late.pop(0) if late else q.get(timeout=limit)
+        except queue.Empty:  # timed out: use what the candidates have built so far, passing parts first
+            late = sorted((p["r"] for p in live if p.get("r")), key=lambda c: not c["ok"])
+            if not late: break
+            c = late.pop(0)
+        if c["ok"] and out: deliver(c, prompt, workers[0], out)
+        if c["ok"]: r = c; break
+        got.append(c)
+    stop.set()  # the losing candidate makes no further model calls
+    if r is None:
+        r = min(got, key=lambda c: (not c.get("ran"), len((c.get("best") or c)["fails"])), default=None) or dict(ok=False, code="", tries=0, usage=[0, 0], fails=["timeout"])
+        if out: deliver(r, prompt, workers[0], out, fallback=True)
+    r["seconds"] = round(time.perf_counter() - t0, 2); return r
+USAGE = """usage: agent.py [--out PATH] [--strict] PROMPT...        design a part; writes PATH.step, PATH.stl, PATH.report.json (default PATH: out_last)
+       agent.py [--out PATH] --check REPLY_FILE [PROMPT...]   no model call: build, verify and export a saved reply (```json spec + ```python program)
+--strict: exit 1 when the part is not verified (--check always does). Programs are executed with your permissions."""
+def main(argv):
+    argv = list(argv); out, src, strict = HERE + "/out_last", None, False
+    while argv and argv[0] in ("--out", "--check", "--strict", "--help", "-h"):  # leading options only; the rest is the prompt, as before
+        a = argv.pop(0)
+        if a in ("--help", "-h"): print(USAGE); return 0
+        if a == "--strict": strict = True; continue
+        if not argv: print(USAGE, file=sys.stderr); return 2
+        if a == "--out": out = argv.pop(0)
+        else: src = argv.pop(0); strict = True
+    prompt = " ".join(argv)
+    if not prompt and not src: print(USAGE, file=sys.stderr); return 2
+    if src:
+        try:
+            with open(src) as f: spec, code = parse(f.read())
+        except (OSError, ValueError) as e: print(f"cannot use {src}: {e}", file=sys.stderr); return 2
+        r = deliver(dict(ok=True, code=code, spec=spec, tries=0, usage=[0, 0]), prompt, Worker(), out)
+    else: r = design(prompt, [Worker(), Worker()], out)
+    print(json.dumps({k: r[k] for k in r if k not in ("code", "report", "attempts", "best", "notes")}, indent=1)); print(r["code"])
+    print(verify.render(r["report"]), file=sys.stderr)
+    if r.get("report_path"): print(f"  report {r['report_path']}", file=sys.stderr)
+    return 1 if strict and not r["ok"] else 0
+if __name__ == "__main__": sys.exit(main(sys.argv[1:]))
